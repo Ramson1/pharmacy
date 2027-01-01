@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, screen, shell } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { hostname } from 'node:os';
@@ -234,6 +234,19 @@ app.whenReady().then(() => {
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
+  });
+
+  // Native system notification for a new dispensing order. The renderer plays the alert chime.
+  ipcMain.handle('notify', async (_event, title: unknown, body: unknown) => {
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title: String(title ?? 'New dispensing order'), body: String(body ?? ''), silent: true });
+    n.on('click', () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    });
+    n.show();
   });
 
   createWindow();

@@ -8,7 +8,8 @@ import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react
 import { ThemeContext, darkTheme, lightTheme, type AppTheme, type ThemeMode } from './src/theme';
 import { cloudEnabled } from './src/lib/supabase';
 import { getLicenseExpiry, loadProfiles, type StaffProfile } from './src/lib/data';
-import { getState, setState } from './src/lib/local-db';
+import { getDb, getState, setState } from './src/lib/local-db';
+import { initOrderNotifications, notifyNewOrder } from './src/lib/notify';
 import { startSync, type MobileSyncStatus } from './src/lib/sync';
 import { autoConnectDesktop, configureDesktop, getLanHost, getLanStatus, loginViaLan, loginViaLanDev, startLanSync, type LanStatus } from './src/lib/lan';
 import DispensingScreen from './src/screens/DispensingScreen';
@@ -16,18 +17,21 @@ import PrescriptionsScreen from './src/screens/PrescriptionsScreen';
 import InventoryScreen from './src/screens/InventoryScreen';
 import ShiftsScreen from './src/screens/ShiftsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
-import DesktopToolsScreen from './src/screens/DesktopToolsScreen';
+import DesktopToolsScreen, { PosScreen } from './src/screens/DesktopToolsScreen';
 import OnboardingTour from './src/screens/OnboardingTour';
 import UpdateModal from './src/screens/UpdateModal';
 import BrandCredit from './src/components/BrandCredit';
 
-type Tab = 'pharmacist' | 'prescriptions' | 'inventory' | 'shifts' | 'tools' | 'settings';
-const TAB_TITLE: Record<Tab, string> = { pharmacist: 'Dispensing Tickets', prescriptions: 'Prescriptions', inventory: 'Inventory', shifts: 'My Shift', tools: 'Desktop Tools', settings: 'Settings' };
+type Tab = 'pharmacist' | 'prescriptions' | 'inventory' | 'shifts' | 'tools' | 'settings' | 'pos';
+const TAB_TITLE: Record<Tab, string> = { pharmacist: 'Dispensing Tickets', prescriptions: 'Prescriptions', inventory: 'Inventory', shifts: 'My Shift', tools: 'Desktop Tools', settings: 'Settings', pos: 'New Order' };
 // Admin and manager share the same rights. The developer also gets these tools.
 const TOOLS_ROLES = ['admin', 'manager', 'dev'];
+// Counter and owners can take orders from the phone.
+const POS_ROLES = ['admin', 'manager', 'dev', 'cashier'];
 type IconName = ComponentProps<typeof Ionicons>['name'];
 const TABS: Array<{ key: Tab; icon: IconName; label: string }> = [
   { key: 'tools', icon: 'construct-outline', label: 'Tools' },
+  { key: 'pos', icon: 'cart-outline', label: 'Order' },
   { key: 'pharmacist', icon: 'medkit-outline', label: 'Dispensing' },
   { key: 'prescriptions', icon: 'document-text-outline', label: 'Rx' },
   { key: 'inventory', icon: 'cube-outline', label: 'Stock' },
@@ -95,6 +99,37 @@ function AppInner() {
   const [licenseExpired, setLicenseExpired] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
 
+  // Alert on new dispensing tickets saved on this phone (from the desktop, cloud or another phone).
+  useEffect(() => {
+    if (!staff) return;
+    void initOrderNotifications();
+    let alive = true;
+    const seen = new Set<string>();
+    const startMs = Date.now() - 15000;
+    const check = async () => {
+      try {
+        const db = await getDb();
+        const rows = await db.getAllAsync<{ id: string; table_name: string | null; section: string; items_json: string; created_at: string | null }>(
+          "SELECT id, table_name, section, items_json, created_at FROM kot WHERE deleted_at IS NULL ORDER BY created_at ASC",
+        );
+        if (!alive) return;
+        const fresh = rows.filter((r) => !seen.has(r.id));
+        for (const r of fresh) seen.add(r.id);
+        for (const r of fresh) {
+          const created = r.created_at ? Date.parse(r.created_at) : 0;
+          if (!Number.isFinite(created) || created < startMs) continue;
+          let items: Array<{ name: string; qty: number; size?: string }> = [];
+          try { items = JSON.parse(r.items_json) as Array<{ name: string; qty: number; size?: string }>; } catch { /* ignore bad items */ }
+          const summary = items.map((i) => `${i.qty}× ${i.name}${i.size ? ` (${i.size})` : ''}`).join(', ');
+          void notifyNewOrder(`New dispensing order · ${r.table_name ?? 'Walk-in sale'}`, `${r.section} · ${summary || 'New ticket'}`);
+        }
+      } catch { /* keep checking */ }
+    };
+    void check();
+    const timer = setInterval(() => void check(), 3000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [staff?.id]);
+
   // First launch: show the onboarding tour. Staff can play it again from Settings.
   useEffect(() => {
     void getState('onboarding_done').then((done) => { if (done !== '1') setTourOpen(true); }).catch(() => {});
@@ -143,6 +178,7 @@ function AppInner() {
   useEffect(() => {
     if (!staff) return;
     if (TOOLS_ROLES.includes(staff.role)) setTab('tools');
+    else if (staff.role === 'cashier') setTab('pos');
     else if (staff.role === 'pharmacist') setTab('pharmacist');
     else if (staff.role === 'storekeeper') setTab('prescriptions');
     else setTab('shifts');
@@ -529,6 +565,7 @@ function AppInner() {
   }
 
   const isOwner = TOOLS_ROLES.includes(staff.role);
+  const canPos = POS_ROLES.includes(staff.role);
 
   return (
     <ThemeContext.Provider value={ctx}>
@@ -545,6 +582,7 @@ function AppInner() {
         </View>
 
         <View style={{ flex: 1 }}>
+          {tab === 'pos' && canPos && <PosScreen staff={{ id: staff.id, name: staff.name, role: staff.role }} lan={lan} />}
           {tab === 'pharmacist' && <DispensingScreen />}
           {tab === 'prescriptions' && <PrescriptionsScreen />}
           {tab === 'inventory' && <InventoryScreen staff={{ id: staff.id, name: staff.name, role: staff.role }} />}
@@ -555,7 +593,7 @@ function AppInner() {
 
         <BrandCredit compact />
         <View style={styles.tabBar}>
-          {TABS.filter((item) => item.key !== 'tools' || isOwner).map((item) => {
+          {TABS.filter((item) => (item.key !== 'tools' || isOwner) && (item.key !== 'pos' || canPos)).map((item) => {
             const on = tab === item.key;
             return (
               <Pressable

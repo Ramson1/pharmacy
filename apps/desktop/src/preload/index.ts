@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 export interface VitaRxBridge {
   rpc: (method: string, params?: unknown) => Promise<unknown>;
   onEvent: (listener: (name: string, payload: unknown) => void) => () => void;
+  notify: (title: string, body: string) => Promise<void>;
   platform: string;
 }
 
@@ -13,6 +14,7 @@ const bridge: VitaRxBridge = {
     ipcRenderer.on('event', wrapped);
     return () => ipcRenderer.removeListener('event', wrapped);
   },
+  notify: (title, body) => ipcRenderer.invoke('notify', title, body),
   platform: process.platform,
 };
 

@@ -3,6 +3,7 @@ import type { RpcMethod, RpcParams, RpcResult, RpcResponse } from '../../shared/
 interface Bridge {
   rpc: (method: string, params?: unknown) => Promise<RpcResponse>;
   onEvent: (listener: (name: string, payload: unknown) => void) => () => void;
+  notify: (title: string, body: string) => Promise<void>;
   platform: string;
 }
 

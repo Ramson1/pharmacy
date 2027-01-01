@@ -42,7 +42,9 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "expo-audio",
+      "expo-notifications"
     ]
   }
 }

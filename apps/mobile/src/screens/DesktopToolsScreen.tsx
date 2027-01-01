@@ -460,6 +460,11 @@ function PosTool(_: ToolProps) {
   );
 }
 
+/** Phone Point of Sale tab: same desktop checkout rules over Wi-Fi. */
+export function PosScreen({ staff, lan }: { staff: { id: string; name: string; role: string }; lan: LanStatus }) {
+  return <PosTool staff={staff} lan={lan} onBack={() => {}} />;
+}
+
 // ---------------------------------------------------------------------------
 // Sales
 // ---------------------------------------------------------------------------

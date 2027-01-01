@@ -9,6 +9,7 @@ import { api } from './lib/api';
 import { AppContext, ROLE_AVATAR, type AppContextValue, type PageKey } from './lib/app-context';
 import { timeAgo } from './lib/format';
 import { applyTheme } from './lib/theme';
+import { notifyNewOrder } from './lib/notify';
 import { Button, ToastProvider } from './components/ui';
 import UpdateModal from './components/UpdateModal';
 import BrandCredit from './components/BrandCredit';
@@ -112,13 +113,29 @@ function Shell() {
   });
   const sessionRef = useRef<SessionUser | null>(null);
   sessionRef.current = session;
+  const knownKots = useRef<Set<string> | null>(null);
 
-  const refreshKot = useCallback(async () => {
+  const refreshKot = useCallback(async (announce = false) => {
     const s = sessionRef.current;
     if (!s || !can(s.role, 'dispensing.view')) return;
     try {
       const list = await api.rpc('kot.list');
       setKotCount(list.filter((k) => k.status === 'pending' || k.status === 'preparing').length);
+      const known = knownKots.current;
+      if (known === null) {
+        knownKots.current = new Set(list.map((k) => k.id));
+      } else {
+        const fresh = list.filter((k) => !known.has(k.id));
+        for (const k of fresh) known.add(k.id);
+        if (announce) {
+          for (const k of fresh) {
+            let items: Array<{ name: string; qty: number; size?: string }> = [];
+            try { items = JSON.parse(k.items_json) as Array<{ name: string; qty: number; size?: string }>; } catch { /* ignore bad items */ }
+            const summary = items.map((i) => `${i.qty}× ${i.name}${i.size ? ` (${i.size})` : ''}`).join(', ');
+            void notifyNewOrder(`New dispensing order · ${k.table_name ?? 'Walk-in sale'}`, `${k.section} · ${summary || 'New ticket'}`);
+          }
+        }
+      }
     } catch { /* license locked or offline */ }
   }, []);
 
@@ -152,16 +169,23 @@ function Shell() {
         if ((payload as { entity?: string } | null)?.entity === 'settings') {
           void api.rpc('settings.get').then(setSettings).catch(() => { /* ignore */ });
         }
-        void refreshKot(); void refreshInventoryAlerts();
+        void refreshKot(true); void refreshInventoryAlerts();
       }
-      else if (name === 'kot:changed') { void refreshKot(); void refreshInventoryAlerts(); }
+      else if (name === 'kot:changed') { void refreshKot(true); void refreshInventoryAlerts(); }
     });
     const timer = setInterval(async () => {
       if (!sessionRef.current) return;
       try { setSync(await api.rpc('sync.status')); } catch { /* ignore */ }
+      void refreshKot(true);
     }, 20_000);
     return () => { alive = false; off(); clearInterval(timer); };
   }, [refreshKot, refreshInventoryAlerts]);
+
+  // Start a fresh ticket watch after sign in, so old tickets do not alert.
+  useEffect(() => {
+    knownKots.current = null;
+    if (session) void refreshKot(false);
+  }, [session?.id, refreshKot]);
 
   const refreshSettings = useCallback(async () => { setSettings(await api.rpc('settings.get')); }, []);
 
