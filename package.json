@@ -1,0 +1,24 @@
+{
+  "name": "vitarx-pharmacy",
+  "private": true,
+  "version": "0.1.0",
+  "description": "VitaRx Pharmacy — offline-first pharmacy POS and management system (SaaS)",
+  "workspaces": [
+    "packages/*",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck -w @vitarx/core && npm run typecheck -w @vitarx/desktop",
+    "build": "npm run build -w @vitarx/desktop",
+    "desktop": "npm run start -w @vitarx/desktop",
+    "dev": "npm run dev -w @vitarx/desktop",
+    "smoke": "tsx scripts/smoke.ts",
+    "wifi:test": "tsx scripts/wifi-test.ts",
+    "keys": "tsx scripts/generate-license-keys.ts",
+    "release:update": "tsx scripts/publish-update.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.0"
+  }
+}

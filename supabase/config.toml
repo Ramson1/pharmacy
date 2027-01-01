@@ -1,0 +1,29 @@
+project_id = "lsgjoqcgeuenjvnyjprm"
+
+# License prices: public GET, developer POST with x-dev-key.
+[functions.vitarx-license-plans]
+enabled = true
+verify_jwt = true
+
+# Create a Flutterwave checkout link. The desktop calls it with the anon key.
+# verify_jwt is off so Flutterwave can open the redirect page (GET) in the browser.
+# POST checks the apikey header itself (see license-checkout/index.ts).
+[functions.vitarx-license-checkout]
+enabled = true
+verify_jwt = false
+
+# Verify a Flutterwave payment and extend the license.
+[functions.vitarx-renew-license]
+enabled = true
+verify_jwt = true
+
+# Developer only: list, add, edit and remove subscriptions.
+[functions.vitarx-license-admin]
+enabled = true
+verify_jwt = true
+
+# Flutterwave calls this URL directly. It has no Supabase login, so JWT check is off.
+# The function checks the verif-hash header instead.
+[functions.vitarx-flutterwave-webhook]
+enabled = true
+verify_jwt = false

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "desktop": {
+    "version": "0.1.0",
+    "published_at": "",
+    "notes": "",
+    "force_after_days": 3,
+    "files": {}
+  },
+  "mobile": {
+    "version": "0.1.0",
+    "published_at": "",
+    "notes": "",
+    "force_after_days": 3,
+    "files": {}
+  }
+}

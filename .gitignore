@@ -1,0 +1,21 @@
+node_modules/
+dist/
+out/
+build/
+*.log
+.DS_Store
+Thumbs.db
+apps/desktop/out/
+apps/mobile/.expo/
+apps/mobile/android/
+apps/mobile/ios/
+keys/*.pem
+!keys/dev/*.pem
+.env
+.env.*
+!.env.example
+
+supabase/.temp/
+
+# Packaged desktop env copy (created from apps/desktop/.env at build time)
+apps/desktop/resources/app.env

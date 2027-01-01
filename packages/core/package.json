@@ -1,0 +1,14 @@
+{
+  "name": "@vitarx/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared pure domain logic for VitaRx Pharmacy (no runtime dependencies).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}
